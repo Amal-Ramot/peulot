@@ -6,7 +6,7 @@ const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.c
 
 // ---------- שמירה בדפדפן ----------
 const KEY = 'gulot1';
-let S = { got: 0, lessons: [], best: 0, mute: false, test: null };
+let S = { got: 0, lessons: [], bagN: [0, 0, 0, 0], best: 0, mute: false, test: null };
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
@@ -204,11 +204,11 @@ const btn = (acts, label, fn, alt) => { const b = el('button', 'go' + (alt ? ' a
 const page = (html = '') => { onKey = null; window.speechSynthesis?.cancel(); app.innerHTML = ART.scenery() + `<div class="play">${html}<div class="stage"></div></div>`; return $('.stage', app); };
 
 // ---------- בית ----------
-const TILES = [['learn', 'לומדים את הכללים', 'חמישה שיעורים קצרצרים', '#ee3f73'], ['practice', 'מתרגלים', 'עם רמז בכל צעד', '#8b54d6'], ['bags', 'שקיות גולות', 'מציור לתרגיל', '#1579b0'], ['story', 'בעיות מילוליות', 'איזו משאית מתאימה?', '#ff9d1c', '#17324d'], ['sheet', 'התרגילים מהדף', 'או כל תרגיל שתכתבי', '#ffc52e', '#17324d'], ['test', 'מבחן לדוגמה', '', '#0e4a63']];
+const TILES = [['bags', 'שקיות גולות', 'מתחילים כאן: מרכיבים תרגיל', '#1579b0'], ['learn', 'לומדים את הכללים', 'חמישה שיעורים קצרצרים', '#ee3f73'], ['practice', 'מתרגלים', 'עם רמז בכל צעד', '#8b54d6'], ['story', 'בעיות מילוליות', 'איזו משאית מתאימה?', '#ff9d1c', '#17324d'], ['sheet', 'התרגילים מהדף', 'או כל תרגיל שתכתבי', '#ffc52e', '#17324d'], ['test', 'מבחן לדוגמה', '', '#0e4a63']];
 function home() {
   bar(''); onKey = null;
-  const next = S.lessons.length < 5;
-  app.innerHTML = `<section class="hero">${ART.scenery(true)}<div><div><h1>מה פותרים קודם?</h1><p>הגולה עוברת בשלוש תחנות, תמיד באותו סדר. ככה פותרים כל תרגיל!</p><a class="go" href="#${next ? 'learn' : 'practice'}">${S.lessons.length ? 'להמשיך' : 'בואי נתחיל'}</a></div>${ART.run(S.got)}</div></section>
+  const go = S.bagN.slice(0, 3).some(n => n < 2) ? 'bags' : S.lessons.length < 5 ? 'learn' : 'practice';
+  app.innerHTML = `<section class="hero">${ART.scenery(true)}<div><div><h1>מה פותרים קודם?</h1><p>הגולה עוברת בשלוש תחנות, תמיד באותו סדר. ככה פותרים כל תרגיל!</p><a class="go" href="#${go}">${S.got ? 'להמשיך' : 'בואי נתחיל'}</a></div>${ART.run(S.got)}</div></section>
     <section class="tiles"><nav aria-label="פעילויות">${TILES.map(([k, t, s, c, ink]) => `<a class="tile" href="#${k}" style="--c:${c};${ink ? `--t:${ink}` : ''}"><span>${t}</span><small>${k === 'test' ? (S.test && !S.test.over ? 'יש מבחן שהתחלת' : S.best ? `הציון הכי גבוה שלך: ${S.best}` : 'בדיוק כמו בכיתה') : s}</small>${ART.TILE[k]}</a>`).join('')}</nav></section>`;
   if (calm) $('.run').pauseAnimations?.();
 }
@@ -274,14 +274,92 @@ function bagsUI(host, b, vals, end) {
   });
   show();
 }
-function bags() {
-  bar('שקיות גולות'); const b = M.bags(), vals = Array(b.p > 1 ? 5 : 4).fill(''), st = page(); let tries = 0;
+// ארבעה שלבים: מקבוצה אחת של שקיות, דרך התרגילים שבדף, ועד לבד
+const LEVELS = ['שקיות שוות', 'ועוד שקית אחת', 'שני סוגי שקיות', 'לבד, בלי עזרה'];
+const LIKE_SHEET = { 1: { n: 3, k: 3, p: 1, m: 5, total: 14 }, 2: { n: 3, k: 2, p: 2, m: 4, total: 14 } };
+let lv = 0;
+function makeBags() {
+  if (LIKE_SHEET[lv] && !S.bagN[lv]) return LIKE_SHEET[lv];
+  if (!lv) { const n = M.R(2, 5); let k; do k = M.R(2, 6); while (k === n); return { n, k, p: 0, m: 0, total: n * k }; }
+  let b; do b = M.bags(); while (lv < 3 && ((b.p === 1) !== (lv === 1) || b.n === b.k || b.p === b.m)); return b; // מספרים שונים, כדי שיהיה ברור מה כל אחד מייצג
+}
+const bagsPage = () => {
+  const st = page(`<div class="beads">${LEVELS.map((t, i) => `<button type="button" data-n="${i}" aria-label="שלב ${i + 1}: ${t}" class="${i === lv ? 'on' : S.bagN[i] > 1 ? 'done' : ''}">${i + 1}</button>`).join('')}</div>`);
+  $('.beads').onclick = e => { const b = e.target.closest('button'); if (b) { lv = +b.dataset.n; bagsNew(); } };
+  bar(LEVELS[lv]); return st;
+};
+function bags() { lv = [0, 1, 2].find(i => S.bagN[i] < 2) ?? 3; bagsNew(); }
+function bagsNew() { const b = makeBags(); if (lv === 3) bagsAlone(b); else bagsBuild(b); scrollTo(0, 0); }
+function bagsNext(acts) {
+  S.bagN[lv]++; save();
+  if (lv < 3 && S.bagN[lv] > 1) { btn(acts, 'לשלב הבא', () => { lv++; bagsNew(); }); btn(acts, 'עוד אחד כזה', bagsNew, 1); }
+  else btn(acts, 'עוד שקיות', bagsNew);
+}
+
+// מרכיבים את התרגיל שאלה אחרי שאלה, ואז פותרים אותו על הלוח
+function bagsBuild(b) {
+  const st = bagsPage(), two = b.p > 1;
+  const count = (n, per, all, color, ask) => ({ v: n, cap: 'שקיות', ask, tip: 'ספרי באצבע רק את השקיות המוארות.', near: { [all]: `ספרת את כל השקיות. ספרי רק את אלה עם הגולות ה${color}.`, [per]: 'זה מספר הגולות בתוך שקית. עכשיו סופרים את השקיות עצמן.' } });
+  const inside = (n, per, ask) => ({ v: per, one: true, cap: 'בכל שקית', ask, tip: 'ספרי את הגולות בשקית המוארת.', near: { [n]: 'זה מספר השקיות. עכשיו סופרים גולות בתוך שקית אחת.', [n * per]: 'זה כל הגולות ביחד. ספרי רק בשקית אחת.' } });
+  const Q = [
+    { g: 0, ...count(b.n, b.k, b.n + b.p, 'אדומות', b.p ? 'קודם השקיות עם הגולות האדומות. כמה שקיות כאלה יש?' : 'כמה שקיות יש כאן?') },
+    { g: 0, ...inside(b.n, b.k, b.p ? 'כמה גולות אדומות יש בשקית אחת?' : 'כמה גולות יש בשקית אחת?') },
+  ];
+  if (two) Q.push({ g: 1, ...count(b.p, b.m, b.n + b.p, 'כחולות', 'ועכשיו השקיות עם הגולות הכחולות. כמה שקיות כאלה יש?') }, { g: 1, ...inside(b.p, b.m, 'כמה גולות כחולות יש בשקית אחת?') });
+  else if (b.p) Q.push({ g: 1, v: b.m, cap: 'בשקית', ask: 'נשארה שקית אחת עם גולות כחולות. כמה גולות יש בה?', tip: 'ספרי את הגולות בשקית המוארת.', near: { 1: 'נכון, יש שקית אחת כזאת. וכמה גולות יש בתוכה?' } });
+  const signs = ['×', '+', '×'].slice(0, Q.length - 1);
+  const glue = (n, k) => `${n} שקיות, ובכל אחת ${k} גולות. כותבים ${eq(`${n} × ${k}`)}.`;
+  const pics = () => ART.bag(b.k, 0).repeat(b.n) + (b.p ? ART.bag(b.m, 2).repeat(b.p) : '');
+  st.className = 'bd';
+  st.innerHTML = `<div class="say"><span></span><div><p aria-live="polite"></p>${EAR}</div></div>
+    <div class="wide"><div class="tray"><div class="felt"><div class="bagrow">${pics()}</div>
+    <div class="eqn">${Q.map((q, i) => `<span class="cell g${q.g}"><span class="sl"></span><small>${q.cap}</small></span>${signs[i] ? `<b>${signs[i]}</b>` : ''}`).join('')}</div></div></div><div class="pad"></div></div><div class="acts"></div>`;
+  const cells = $$('.cell', st), ops = $$('.eqn b', st), bagEls = $$('.bag', st), acts = $('.acts', st), pd = $('.pad', st);
+  const say = (m, h) => { $('.say>span', st).innerHTML = ART.guli(m); $('.say p', st).innerHTML = h; };
+  let i = 0, buf = '', bad = 0;
+  function step(pre) {
+    const q = Q[i], from = q.g ? b.n : 0, to = q.one ? from + 1 : q.g ? b.n + b.p : b.n;
+    buf = ''; bad = 0;
+    cells.forEach((c, k) => { c.classList.toggle('on', k === i); c.classList.toggle('off', k > i); });
+    ops.forEach((o, k) => o.classList.toggle('off', k >= i));
+    bagEls.forEach((x, k) => x.classList.toggle('dim', k < from || k >= to));
+    say('smile', pre + q.ask);
+  }
+  function put() {
+    $('.sl', cells[i]).textContent = Q[i].v; clink(); i++;
+    if (i < Q.length) return step(i === 2 ? glue(b.n, b.k) + ' ' : 'נכון! ');
+    cells.forEach(c => c.classList.remove('on')); bagEls.forEach(x => x.classList.remove('dim')); noPad(pd); acts.innerHTML = '';
+    say('yay', (two ? glue(b.p, b.m) : b.p ? `ועוד ${b.m} גולות מהשקית האחרונה.` : glue(b.n, b.k)) + (b.p ? ' סימן החיבור מצרף את שני החלקים.' : '') + ' הרכבת את התרגיל!');
+    btn(acts, 'עכשיו פותרים', solve);
+  }
+  function solve() {
+    const p = bagsPage(), src = b.p ? bagsText(b) : `${b.n} × ${b.k}`;
+    p.insertAdjacentHTML('beforebegin', `<div class="bagrow mini">${pics()}</div>`);
+    board(p, { src, intro: `זה התרגיל שהרכבת. ${b.p ? 'לחצי על הפעולה שעושים קודם.' : 'לחצי על סימן הכפל כדי לפתור.'}`, done: a => {
+      $('.say p', p).innerHTML = `${M.pick(YAY)} ${eq(`${src} = ${b.total}`)}. יש ${b.total} גולות בסך הכול. הרווחת גולה!`; bagsNext(a);
+    } });
+    scrollTo(0, 0);
+  }
+  pad(pd, k => {
+    const s = $('.sl', cells[i]);
+    if (k !== 'ok') { buf = type(buf, k, 2); s.textContent = buf; return; }
+    if (!buf) return;
+    if (+buf === Q[i].v) return put();
+    oops(); bad++;
+    say('think', bad > 2 ? `ביחד: התשובה היא ${Q[i].v}. כתבי ${Q[i].v} ונמשיך.` : `עוד לא. ${Q[i].near[+buf] || Q[i].tip}`);
+    buf = ''; s.textContent = ''; s.classList.remove('shake'); void s.offsetWidth; s.classList.add('shake');
+  });
+  btn(acts, 'להראות לי', put, 1); step('');
+}
+
+function bagsAlone(b) {
+  const vals = Array(b.p > 1 ? 5 : 4).fill(''), st = bagsPage(); let tries = 0;
   st.className = 'bd'; st.innerHTML = `<div class="say"><span>${ART.guli('smile')}</span><div><p aria-live="polite">כמה גולות יש בכל השקיות? יש כאן שני סוגים של שקיות. קודם ספרי כמה שקיות אדומות יש, וכמה גולות בכל אחת.</p>${EAR}</div></div><div class="wide ui"></div><div class="acts"></div>`;
   const say = (m, h) => { $('.say>span', st).innerHTML = ART.guli(m); $('.say p', st).innerHTML = h; };
   bagsUI($('.ui', st), b, vals, (full, sl) => {
     if (!full) return;
     const mk = bagsMarks(b, vals); mk.forEach((g, i) => sl[i].classList.add(g ? 'good' : 'bad'));
-    if (mk.every(Boolean)) { say('yay', `${M.pick(YAY)} יש ${b.total} גולות בסך הכול. הרווחת גולה!`); earn(); noPad($('.pad', st)); $('.ask', st).onclick = null; return btn($('.acts', st), 'עוד שקיות', bags); }
+    if (mk.every(Boolean)) { say('yay', `${M.pick(YAY)} יש ${b.total} גולות בסך הכול. הרווחת גולה!`); earn(); noPad($('.pad', st)); $('.ask', st).onclick = null; return bagsNext($('.acts', st)); }
     oops(); tries++;
     const g2 = b.p > 1 ? `${b.p} שקיות ובכל אחת ${b.m}` : `עוד שקית אחת עם ${b.m}`;
     say('think', tries > 2 ? `ביחד: ${eq(`${bagsText(b)} = ${b.total}`)}. לחצי על המשבצות הוורודות ותקני.`
